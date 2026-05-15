@@ -1,0 +1,48 @@
+# Version control
+.git
+.gitignore
+.github
+.gitattributes
+
+# Dependencies
+node_modules
+npm-debug.log
+yarn-error.log
+
+# Development/IDE files
+.vscode
+.idea
+*.swp
+*.swo
+.DS_Store
+
+# Testing
+coverage
+.nyc_output
+__tests__
+tests
+test
+jest.config.js
+
+# Build artifacts
+.next/cache
+
+# Environment
+.env
+.env.local
+.env.development
+.env.test
+.env.production
+
+# Documentation
+README.md
+LICENSE
+docs
+
+# Docker
+.dockerignore
+Dockerfile
+docker-compose*.yml
+
+# Others
+*.log

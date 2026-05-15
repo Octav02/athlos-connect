@@ -1,0 +1,170 @@
+version: '3.8'
+
+services:
+  postgres-user:
+    image: postgres:14-alpine
+    container_name: athlos-postgres-user
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_USER_PASSWORD}
+      POSTGRES_DB: users_db
+    volumes:
+      - postgres-user-data:/var/lib/postgresql/data
+    networks:
+      - athlos-network
+
+  postgres-event:
+    image: postgis/postgis:14-3.3
+    container_name: athlos-postgres-event
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_EVENT_PASSWORD}
+      POSTGRES_DB: events_db
+    volumes:
+      - postgres-event-data:/var/lib/postgresql/data
+    networks:
+      - athlos-network
+
+  postgres-chat:
+    image: postgres:14-alpine
+    container_name: athlos-postgres-chat
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_CHAT_PASSWORD}
+      POSTGRES_DB: chat_db
+    volumes:
+      - postgres-chat-data:/var/lib/postgresql/data
+    networks:
+      - athlos-network
+
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: athlos-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - athlos-network
+
+  user-service:
+    build: ./user-service
+    container_name: athlos-user-service
+    depends_on:
+      postgres-user:
+        condition: service_started
+    ports:
+      - "8081:8081"
+      - "5006:5005"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-user:5432/users_db
+      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-postgres}
+      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_USER_PASSWORD}
+      - JWT_SECRET=${JWT_SECRET}
+      - SERVER_PORT=8081
+      - CORS_ALLOWED_ORIGINS=http://client:3001,http://localhost:3001,http://api-gateway:8080
+    networks:
+      - athlos-network
+
+
+  event-service:
+    build: ./event-service
+    container_name: athlos-event-service
+    depends_on:
+      postgres-event:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    ports:
+      - "8082:8082"
+      - "5007:5005"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-event:5432/events_db
+      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-postgres}
+      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_EVENT_PASSWORD}
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${RABBITMQ_DEFAULT_USER:-guest}
+      - SPRING_RABBITMQ_PASSWORD=${RABBITMQ_DEFAULT_PASS}
+      - JWT_SECRET=${JWT_SECRET}
+      - SERVER_PORT=8082
+      - CORS_ALLOWED_ORIGINS=http://client:3001,http://localhost:3001,http://api-gateway:8080
+    networks:
+      - athlos-network
+
+  chat-service:
+    build: ./chat-service
+    container_name: athlos-chat-service
+    depends_on:
+      - postgres-chat
+      - rabbitmq
+    ports:
+      - "8084:8084"
+      - "5005:5005"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-chat:5432/chat_db
+      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-postgres}
+      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_CHAT_PASSWORD}
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${RABBITMQ_DEFAULT_USER:-guest}
+      - SPRING_RABBITMQ_PASSWORD=${RABBITMQ_DEFAULT_PASS}
+      - JAVA_TOOL_OPTIONS=-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      - JWT_SECRET=${JWT_SECRET}
+      - SERVER_PORT=8084
+      - CORS_ALLOWED_ORIGINS=http://client:3001,http://localhost:3001,http://api-gateway:8080
+    networks:
+      - athlos-network
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: athlos-api-gateway
+    depends_on:
+      user-service:
+        condition: service_started
+      event-service:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    environment:
+      - USER_SERVICE_URL=http://user-service:8081
+      - EVENT_SERVICE_URL=http://event-service:8082
+      - JWT_SECRET=${JWT_SECRET}
+      - CORS_ALLOWED_ORIGINS=http://client:3001,http://localhost:3001
+    networks:
+      - athlos-network
+
+  client:
+    build: ./client
+    container_name: athlos-client
+    depends_on:
+      api-gateway:
+        condition: service_started
+    ports:
+      - "3001:3001"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://api-gateway:8080
+      - PORT=3001
+    networks:
+      - athlos-network
+
+networks:
+  athlos-network:
+    driver: bridge
+
+volumes:
+  postgres-user-data:
+  postgres-event-data:
+  postgres-chat-data:
+  rabbitmq-data:

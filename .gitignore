@@ -1,0 +1,11 @@
+Docs/
+*/.idea
+*/.vscode
+*/node_modules
+*/.gradle
+*/.env
+.env
+*/src/test/lib
+*/build
+*/target
+*/bin
